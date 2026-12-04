@@ -9,10 +9,11 @@ import time
 REGION = (Path(__file__).resolve().parents[1] / "infra/region.txt").read_text().strip()
 
 
-def aws(*args, capture_errors=False):
+def aws(*args, capture_errors=False, timeout=300):
     output = subprocess.check_output(
         ["aws", "--region", REGION, "--no-cli-pager", "--output", "json", *args],
         text=True,
+        timeout=timeout,
         stderr=subprocess.PIPE if capture_errors else None,
     )
     return json.loads(output) if output.strip() else None

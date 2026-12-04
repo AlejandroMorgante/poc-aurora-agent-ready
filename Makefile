@@ -4,8 +4,10 @@ load_aws_env = set -e; if [ -f ./.env ]; then set -a; . ./.env; set +a; fi;
 deploy:
 	@$(load_aws_env) python3 scripts/preflight.py
 	@$(load_aws_env) terraform -chdir=infra init
+	@echo "+ terraform -chdir=infra apply"
 	@$(load_aws_env) terraform -chdir=infra apply
 destroy:
+	@echo "+ terraform -chdir=infra destroy"
 	@$(load_aws_env) terraform -chdir=infra destroy
 demo:
 	@$(load_aws_env) python3 scripts/demo.py

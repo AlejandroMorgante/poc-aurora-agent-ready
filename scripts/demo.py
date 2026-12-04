@@ -1,5 +1,7 @@
 """Run sequentially against the dedicated demo tables."""
 
+from functools import cache
+from dataclasses import dataclass
 import os
 import re
 from pathlib import Path
@@ -17,29 +19,48 @@ from data_api import Database
 root = Path(__file__).resolve().parents[1]
 
 
-def output(name):
-    return subprocess.check_output(
-        ["terraform", "-chdir=infra", "output", "-raw", name], cwd=root, text=True
+@dataclass
+class Settings:
+    cluster: str
+    database: Database
+    lake: str
+    raw: str
+    workgroup: str
+    control: str
+
+    @property
+    def catalog(self):
+        return "s3tablescatalog/" + self.lake.split("/")[-1]
+
+    @property
+    def raw_catalog(self):
+        return "s3tablescatalog/" + self.raw.split("/")[-1]
+
+
+@cache
+def settings():
+    result = subprocess.check_output(
+        ["terraform", "-chdir=infra", "output", "-json"], cwd=root, text=True
+    )
+    values = {name: entry["value"] for name, entry in json.loads(result).items()}
+    return Settings(
+        cluster=values["cluster_arn"],
+        database=Database(values["cluster_arn"], values["db_secret_arn"]),
+        lake=values["lake"],
+        raw=values["raw"],
+        workgroup=values["workgroup"],
+        control=values["control_workgroup"],
     )
 
 
-database = Database(output("cluster_arn"), output("db_secret_arn"))
-lake = output("lake")
-catalog = "s3tablescatalog/" + lake.split("/")[-1]
-workgroup = output("workgroup")
-control = output("control_workgroup")
-raw = output("raw")
-raw_catalog = "s3tablescatalog/" + raw.split("/")[-1]
-
-
-def query(sql, group=workgroup, database="silver", query_catalog=catalog):
+def query(sql, group=None, athena_database="silver", query_catalog=None):
     query_id = aws(
         "athena",
         "start-query-execution",
         "--work-group",
-        group,
+        group or settings().workgroup,
         "--query-execution-context",
-        f"Catalog={query_catalog},Database={database}",
+        f"Catalog={query_catalog or settings().catalog},Database={athena_database}",
         "--query-string",
         sql,
     )["QueryExecutionId"]
@@ -58,7 +79,7 @@ def query(sql, group=workgroup, database="silver", query_catalog=catalog):
 
 
 def verify(expected, sale_count=2):
-    result = database.execute(
+    result = settings().database.execute(
         "SELECT sale_count, net_amount FROM gold.daily_sales WHERE sold_on = DATE '2026-12-01'"
     )["records"]
     if (
@@ -72,8 +93,8 @@ def verify(expected, sale_count=2):
     print(f"PostgreSQL gold.daily_sales: {sale_count} sales totaling {expected}")
 
 
-def rows(sql, group=workgroup, database="bronze_shop", query_catalog=raw_catalog):
-    qid = query(sql, group, database, query_catalog)
+def rows(sql, group=None, athena_database="bronze_shop", query_catalog=None):
+    qid = query(sql, group, athena_database, query_catalog or settings().raw_catalog)
     result = aws("athena", "get-query-results", "--query-execution-id", qid)
     return [
         [v.get("VarCharValue") for v in row["Data"]]
@@ -83,10 +104,22 @@ def rows(sql, group=workgroup, database="bronze_shop", query_catalog=raw_catalog
 
 def table_ready():
     integrations = aws("rds", "describe-integrations")["Integrations"]
-    (item,) = [i for i in integrations if i["TargetArn"] == raw]
+    config = settings()
+    matches = [
+        item
+        for item in integrations
+        if item["SourceArn"] == config.cluster
+        and item["TargetArn"] == config.raw
+        and item["Status"] != "deleting"
+    ]
+    if len(matches) != 1:
+        raise RuntimeError(
+            f"Expected one non-deleting RDS integration from {config.cluster} to {config.raw}, found {len(matches)}"
+        )
+    (item,) = matches
     uid = UUID(item["IntegrationArn"].rsplit(":", 1)[-1])
     name = "integration_table_status_" + str(uid).replace("-", "_")
-    listed = aws("s3tables", "list-tables", "--table-bucket-arn", raw)["tables"]
+    listed = aws("s3tables", "list-tables", "--table-bucket-arn", config.raw)["tables"]
     if not any(
         t["name"] == name and t["namespace"] == ["integrations_metadata"]
         for t in listed
@@ -95,7 +128,7 @@ def table_ready():
     result = rows(
         f'SELECT target_table_current_state, status_reason, status_detail FROM "{name}" '
         "WHERE source_table_name = 'shop.public.sales' ORDER BY last_modified_time DESC LIMIT 1",
-        control,
+        settings().control,
         "integrations_metadata",
     )
     if result and result[0][0] == "FAILED":
@@ -108,7 +141,7 @@ def check_snapshot(marker, expected, sale_count, record):
         "s3tables",
         "get-table-metadata-location",
         "--table-bucket-arn",
-        raw,
+        settings().raw,
         "--namespace",
         "bronze_shop",
         "--name",
@@ -124,7 +157,7 @@ def check_snapshot(marker, expected, sale_count, record):
         sum(CASE WHEN sale_id > 0 THEN quantity * unit_price ELSE 0 END)
         FROM public_sales"""
     # Read the control first so a preview-engine failure has a reference result.
-    (baseline,) = rows(sql, control)
+    (baseline,) = rows(sql, settings().control)
     record["v3"] = baseline
     if int(baseline[0]) == 0:
         return False
@@ -178,9 +211,9 @@ def refresh(expected, sale_count):
         )
         properties = rows(
             f"SELECT value FROM iceberg_table_properties('{table}') WHERE key='format-version'",
-            workgroup,
+            settings().workgroup,
             layer,
-            catalog,
+            settings().catalog,
         )
         if not properties:
             # Iceberg stores format-version at the top level of metadata JSON.
@@ -193,7 +226,7 @@ def refresh(expected, sale_count):
                 "analytics",
                 **{
                     "type": "rest",
-                    "warehouse": lake,
+                    "warehouse": settings().lake,
                     "uri": endpoint + "/iceberg",
                     "rest.sigv4-enabled": "true",
                     "rest.signing-name": "s3tables",
@@ -207,15 +240,20 @@ def refresh(expected, sale_count):
         select = (
             (root / "sql" / "athena" / layer / f"{name}.sql")
             .read_text()
-            .format(raw_catalog=raw_catalog)
+            .format(raw_catalog=settings().raw_catalog)
         )
         query(f"INSERT INTO {table} {select}")
-        rows(f"SELECT count(*) FROM {table}", control, layer, catalog)
+        rows(
+            f"SELECT count(*) FROM {table}",
+            settings().control,
+            layer,
+            settings().catalog,
+        )
     arn = aws(
         "s3tables",
         "get-table",
         "--table-bucket-arn",
-        lake,
+        settings().lake,
         "--namespace",
         "gold",
         "--name",
@@ -232,16 +270,16 @@ def refresh(expected, sale_count):
         .read_text()
         .replace("{gold_arn}", literal)
     )
-    database.transaction(
+    settings().database.transaction(
         [statement.strip() for statement in ddl.split(";") if statement.strip()]
     )
     verify(expected, sale_count)
 
 
 def run():
-    database.execute((root / "sql/postgres/create_sales.sql").read_text())
+    settings().database.execute((root / "sql/postgres/create_sales.sql").read_text())
     evidence = []
-    directory = Path(os.environ.get("EVIDENCE_DIR", "evidence")) / datetime.now(
+    directory = Path(os.environ.get("EVIDENCE_DIR", root / "evidence")) / datetime.now(
         timezone.utc
     ).strftime("%Y%m%dT%H%M%S%fZ")
     directory.mkdir(parents=True)
@@ -257,7 +295,7 @@ def run():
         ),
     ]:
         marker = -1 - secrets.randbits(60)
-        database.transaction(
+        settings().database.transaction(
             [
                 mutation,
                 f"INSERT INTO public.sales VALUES ({marker}, DATE '2000-01-01', 1, 0)",

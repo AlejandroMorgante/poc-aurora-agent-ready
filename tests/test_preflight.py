@@ -1,5 +1,4 @@
 import json
-import runpy
 import sys
 import unittest
 from pathlib import Path
@@ -7,6 +6,9 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+
+
+import preflight  # noqa: E402
 
 
 class CatalogPreflightTest(unittest.TestCase):
@@ -17,7 +19,7 @@ class CatalogPreflightTest(unittest.TestCase):
             "CreateTableDefaultPermissions": defaults,
         }
         region = (ROOT / "infra/region.txt").read_text().strip()
-        arn = f"arn:aws:s3tables:{region}:{account}:bucket/*"
+        arn = f"arn:aws:s3tables:{region}:{account}:bucket/{registered}"
         responses = [
             {"Account": account},
             {"Catalog": catalog},
@@ -28,9 +30,9 @@ class CatalogPreflightTest(unittest.TestCase):
             patch(
                 "subprocess.check_output", return_value=json.dumps({"DataRules": []})
             ),
-            patch("aws_cli.aws", side_effect=responses),
+            patch("preflight.aws", side_effect=responses),
         ):
-            runpy.run_path(str(ROOT / "scripts/preflight.py"))
+            preflight.main()
 
     def test_iam_and_lake_formation_modes(self):
         iam = [
@@ -40,7 +42,13 @@ class CatalogPreflightTest(unittest.TestCase):
             }
         ]
         self.run_preflight(False, iam)
-        for registered, defaults in [(False, []), (True, iam)]:
+        self.run_preflight("unrelated", iam)
+        for registered, defaults in [
+            (False, []),
+            ("*", iam),
+            ("aurora-agent-ready-raw", iam),
+            ("aurora-agent-ready-analytics", iam),
+        ]:
             with (
                 self.subTest(registered=registered),
                 self.assertRaisesRegex(SystemExit, "requires IAM"),

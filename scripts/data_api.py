@@ -35,7 +35,10 @@ class Database:
             for sql in statements:
                 self.execute(sql, token)
         except Exception:
-            aws("rds-data", "rollback-transaction", *options)
+            try:
+                aws("rds-data", "rollback-transaction", *options)
+            except Exception as rollback_error:
+                print(f"Data API rollback failed: {rollback_error}", file=sys.stderr)
             raise
         aws("rds-data", "commit-transaction", *options)
 
