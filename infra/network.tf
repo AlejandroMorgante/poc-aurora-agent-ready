@@ -1,5 +1,5 @@
 variable "subnet_ids" {
-  description = "Existing private subnets in two availability zones with S3 Tables connectivity."
+  description = "Existing subnets across at least two availability zones with an S3 gateway endpoint."
   type        = list(string)
   validation {
     condition     = length(distinct(var.subnet_ids)) >= 2
@@ -56,4 +56,39 @@ resource "aws_security_group" "shop" {
     to_port         = 443
     prefix_list_ids = [data.aws_ec2_managed_prefix_list.s3.id]
   }
+  egress {
+    description     = "HTTPS to the S3 Tables interface endpoint"
+    protocol        = "tcp"
+    from_port       = 443
+    to_port         = 443
+    security_groups = [aws_security_group.s3tables.id]
+  }
+}
+
+resource "aws_security_group" "s3tables" {
+  name        = "${local.name}-s3tables"
+  description = "Private S3 Tables API access for the Aurora writer"
+  vpc_id      = data.aws_subnet.selected[var.subnet_ids[0]].vpc_id
+}
+
+resource "aws_vpc_security_group_ingress_rule" "s3tables" {
+  description                  = "HTTPS from the Aurora writer"
+  security_group_id            = aws_security_group.s3tables.id
+  referenced_security_group_id = aws_security_group.shop.id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+}
+
+locals {
+  endpoint_subnets_by_zone = { for s in data.aws_subnet.selected : s.availability_zone => s.id... }
+}
+
+resource "aws_vpc_endpoint" "s3tables" {
+  vpc_id              = aws_security_group.s3tables.vpc_id
+  service_name        = "com.amazonaws.${trimspace(file("${path.module}/region.txt"))}.s3tables"
+  vpc_endpoint_type   = "Interface"
+  private_dns_enabled = true
+  subnet_ids          = [for ids in local.endpoint_subnets_by_zone : ids[0]]
+  security_group_ids  = [aws_security_group.s3tables.id]
 }
