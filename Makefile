@@ -1,13 +1,15 @@
+load_aws_env = set -e; if [ -f ./.env ]; then set -a; . ./.env; set +a; fi;
+
 .PHONY: deploy destroy demo verify emulator
 deploy:
-	terraform -chdir=infra init
-	terraform -chdir=infra apply
+	@$(load_aws_env) terraform -chdir=infra init
+	@$(load_aws_env) terraform -chdir=infra apply
 destroy:
-	terraform -chdir=infra destroy
+	@$(load_aws_env) terraform -chdir=infra destroy
 demo:
-	python3 scripts/demo.py
+	@$(load_aws_env) python3 scripts/demo.py
 verify:
-	python3 scripts/demo.py verify
+	@$(load_aws_env) python3 scripts/demo.py verify
 emulator:
 ifdef EMULATOR_CONFIG_DIR
 	python3 scripts/emulator.py
@@ -17,8 +19,8 @@ endif
 
 .PHONY: lint plan
 plan:
-	terraform -chdir=infra init
-	terraform -chdir=infra plan
+	@$(load_aws_env) terraform -chdir=infra init
+	@$(load_aws_env) terraform -chdir=infra plan
 lint:
 	terraform fmt -check -recursive infra
 	terraform -chdir=infra init -backend=false
