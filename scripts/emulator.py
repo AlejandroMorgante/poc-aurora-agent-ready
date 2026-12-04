@@ -121,7 +121,8 @@ def main():
             for name in (
                 "aws_secretsmanager_secret_version.database",
                 "aws_db_subnet_group.shop",
-                "aws_security_group.shop",
+                "aws_vpc_endpoint.s3tables",
+                "aws_vpc_security_group_ingress_rule.s3tables",
                 "aws_iam_role_policy.read_gold",
                 "terraform_data.generated_tables",
                 "terraform_data.raw_tables",
@@ -133,6 +134,7 @@ def main():
             "secrets",
             "subnet_groups",
             "security_groups",
+            "vpc_endpoints",
             "roles",
             "workgroups",
             "table_buckets",

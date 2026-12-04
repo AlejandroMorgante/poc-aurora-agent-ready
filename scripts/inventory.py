@@ -25,6 +25,7 @@ def inventory():
         ),
         "integrations": ("rds describe-integrations", "Integrations[].IntegrationArn"),
         "security_groups": ("ec2 describe-security-groups", "SecurityGroups[].GroupId"),
+        "vpc_endpoints": ("ec2 describe-vpc-endpoints", "VpcEndpoints[].VpcEndpointId"),
         "interfaces": (
             "ec2 describe-network-interfaces",
             "NetworkInterfaces[].NetworkInterfaceId",

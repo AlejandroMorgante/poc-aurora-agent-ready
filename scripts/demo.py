@@ -159,7 +159,7 @@ def check_snapshot(marker, expected, sale_count, record):
         else "inconclusive (no live equality-delete files)"
     )
     print(f"CDC rows match; equality-delete coverage: {verdict}")
-    record["verdict"] = verdict
+    record["snapshot_verdict"] = verdict
     return True
 
 
@@ -270,7 +270,9 @@ def run():
             "equality_delete_files": None,
             "v3": None,
             "duckdb": None,
-            "verdict": "pending",
+            "snapshot_verdict": None,
+            "step_status": "pending",
+            "error": None,
         }
         evidence.append(record)
         try:
@@ -280,18 +282,25 @@ def run():
                 f"Waiting for sale marker {marker}",
             )
             refresh(expected, count)
+            record["step_status"] = "ok"
         except Exception as exc:
-            record.update(verdict="failed", error=str(exc))
+            record.update(step_status="failed", error=str(exc))
             raise
         finally:
             path = directory / "evidence.json"
             temporary = path.with_suffix(".tmp")
             temporary.write_text(json.dumps(evidence, indent=2) + "\n")
             temporary.replace(path)
-    live = sum(bool(step["equality_delete_files"]) for step in evidence[1:])
-    print(
-        f"Live equality-delete files observed in {live}/3 post-seed comparisons. Evidence: {path}"
-    )
+            checked = [
+                step for step in evidence if step["snapshot_verdict"] is not None
+            ]
+            observed = sum(
+                step["snapshot_verdict"] == "observed in this snapshot"
+                for step in checked
+            )
+            print(
+                f"Live equality-delete files observed in {observed}/{len(checked)} checked snapshots. Evidence: {path}"
+            )
 
 
 if __name__ == "__main__":
