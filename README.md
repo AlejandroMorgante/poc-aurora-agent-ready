@@ -12,7 +12,7 @@ With Docker Compose installed, run `make emulator`. It creates and destroys the 
 
 ## Run it on AWS
 
-Use Terraform 1.11+, AWS CLI v2 (the validator uses 2.43.2), Python 3.11 and credentials for the target account. In `us-east-1`, choose two subnets in different availability zones with an S3 gateway endpoint for file reads. Terraform adds an S3 Tables interface endpoint for metadata requests and allows HTTPS from the writer. Private DNS applies across the VPC, and the endpoint incurs an hourly charge per selected availability zone. The writer is private and the demo connects through the Data API. Enable the regional S3 Tables analytics integration with **IAM access control** for Athena DuckDB. It registers all table buckets in the account and region with Glue.
+Use Terraform 1.11+, AWS CLI v2 (the validator uses 2.43.2), Python 3.11 and credentials for the target account. In `us-east-1`, choose two subnets in different availability zones with an S3 gateway endpoint for file reads. Terraform adds an S3 Tables interface endpoint for metadata requests and allows HTTPS from the writer. Private DNS applies across the VPC, and the endpoint incurs an hourly charge per selected availability zone. The writer is private and the demo connects through the Data API. The preflight check requires `lakeformation:ListResources` to detect Lake Formation registrations. Enable the regional S3 Tables analytics integration with **IAM access control** for Athena DuckDB. It registers all table buckets in the account and region with Glue.
 
 ```sh
 python3.11 -m venv .venv

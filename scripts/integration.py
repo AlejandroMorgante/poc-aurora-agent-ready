@@ -40,6 +40,7 @@ def create():
             "db-instance-available",
             "--db-instance-identifier",
             identifier,
+            timeout=1900,  # The RDS waiter can poll for 30 minutes.
         )
     wait_for(
         lambda: writer_status()["DBClusterParameterGroupStatus"] == "in-sync",
