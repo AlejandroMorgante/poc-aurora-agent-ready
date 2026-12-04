@@ -1,0 +1,48 @@
+import json
+import runpy
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+
+class CatalogPreflightTest(unittest.TestCase):
+    def run_preflight(self, registered, defaults):
+        account = "000000000000"
+        catalog = {
+            "CreateDatabaseDefaultPermissions": defaults,
+            "CreateTableDefaultPermissions": defaults,
+        }
+        region = (ROOT / "infra/region.txt").read_text().strip()
+        arn = f"arn:aws:s3tables:{region}:{account}:bucket/*"
+        responses = [
+            {"Account": account},
+            {"Catalog": catalog},
+            {"ResourceInfoList": [{"ResourceArn": arn}] if registered else []},
+        ]
+        with (
+            patch.dict("os.environ", {"CHECK_NETWORK_SUBNETS": ""}),
+            patch(
+                "subprocess.check_output", return_value=json.dumps({"DataRules": []})
+            ),
+            patch("aws_cli.aws", side_effect=responses),
+        ):
+            runpy.run_path(str(ROOT / "scripts/preflight.py"))
+
+    def test_iam_and_lake_formation_modes(self):
+        iam = [
+            {
+                "Principal": {"DataLakePrincipalIdentifier": "IAM_ALLOWED_PRINCIPALS"},
+                "Permissions": ["ALL"],
+            }
+        ]
+        self.run_preflight(False, iam)
+        for registered, defaults in [(False, []), (True, iam)]:
+            with (
+                self.subTest(registered=registered),
+                self.assertRaisesRegex(SystemExit, "requires IAM"),
+            ):
+                self.run_preflight(registered, defaults)

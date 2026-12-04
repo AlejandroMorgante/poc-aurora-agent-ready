@@ -15,7 +15,26 @@ if "DataRules" not in model:
         "Install an AWS CLI release with RDS CreateIntegration.DataRules support."
     )
 account = aws("sts", "get-caller-identity")["Account"]
-aws("glue", "get-catalog", "--catalog-id", f"{account}:s3tablescatalog")
+catalog = aws("glue", "get-catalog", "--catalog-id", f"{account}:s3tablescatalog")[
+    "Catalog"
+]
+registration = f"arn:aws:s3tables:{REGION}:{account}:bucket/*"
+resources = aws("lakeformation", "list-resources")["ResourceInfoList"]
+uses_iam_defaults = all(
+    any(
+        entry["Principal"]["DataLakePrincipalIdentifier"] == "IAM_ALLOWED_PRINCIPALS"
+        and "ALL" in entry["Permissions"]
+        for entry in catalog.get(setting, [])
+    )
+    for setting in ("CreateDatabaseDefaultPermissions", "CreateTableDefaultPermissions")
+)
+if not uses_iam_defaults or any(
+    item["ResourceArn"] == registration for item in resources
+):
+    raise SystemExit(
+        f"Athena DuckDB requires IAM access control for s3tablescatalog in {REGION}. "
+        "Verify the regional integration with the account owner before deploying."
+    )
 
 # The real cluster lives in existing private subnets. Resolve implicit main
 # route table associations too, since describe-route-tables omits them.

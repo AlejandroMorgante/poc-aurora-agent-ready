@@ -2,6 +2,7 @@ load_aws_env = set -e; if [ -f ./.env ]; then set -a; . ./.env; set +a; fi;
 
 .PHONY: deploy destroy demo verify emulator
 deploy:
+	@$(load_aws_env) python3 scripts/preflight.py
 	@$(load_aws_env) terraform -chdir=infra init
 	@$(load_aws_env) terraform -chdir=infra apply
 destroy:
