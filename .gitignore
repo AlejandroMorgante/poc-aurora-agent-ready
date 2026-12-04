@@ -5,7 +5,7 @@
 .env
 __pycache__/
 
-# Canal de revisión adversarial (no commitear)
+# Local review notes (not committed)
 adversarial-log.md
 
 global-bundle.pem
