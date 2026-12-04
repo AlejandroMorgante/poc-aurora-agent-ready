@@ -12,17 +12,16 @@ With Docker Compose installed, run `make emulator`. It creates and destroys the 
 
 ## Run it on AWS
 
-Use Terraform 1.11+, AWS CLI v2 (the validator uses 2.43.2), Python 3.11 and credentials for the target account. In `us-east-1`, choose two private subnets in different availability zones with access to S3 and S3 Tables. Enable the regional S3 Tables analytics integration first. It registers all table buckets in the account and region with Glue.
+Use Terraform 1.11+, AWS CLI v2 (the validator uses 2.43.2), Python 3.11 and credentials for the target account. In `us-east-1`, choose two subnets in different availability zones with access to S3 and S3 Tables. The writer is private and the demo connects through the Data API. Enable the regional S3 Tables analytics integration with **IAM access control** for Athena DuckDB. It registers all table buckets in the account and region with Glue.
 
 ```sh
 python3.11 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
-export TF_VAR_subnet_ids='["subnet-REPLACE-A", "subnet-REPLACE-B"]'
-make plan
+cp -n .env_example .env
 ```
 
-Review the plan before deploying. The private `db.r8gd.xlarge` writer incurs charges until you destroy it.
+Set your AWS profile and both subnet IDs in the local `.env`, then run `make plan`. The AWS targets read this file on each run. Review the plan before deploying. The private `db.r8gd.xlarge` writer incurs charges until you destroy it.
 
 ```sh
 make deploy

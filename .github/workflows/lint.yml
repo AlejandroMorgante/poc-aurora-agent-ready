@@ -42,3 +42,6 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
       - run: make lint
+        env:
+          # Authenticates TFLint plugin downloads so shared runner IPs do not hit the API rate limit.
+          GITHUB_TOKEN: ${{ github.token }}
