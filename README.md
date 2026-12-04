@@ -1,6 +1,8 @@
 # Aurora PostgreSQL to S3 Tables
 
-This PoC follows a sale from PostgreSQL into a daily sales report. Aurora replicates `public.sales` into S3 Tables through zero-ETL. Athena runs DuckDB SQL to calculate the amount of each sale in `silver.sales` and aggregate it in `gold.daily_sales`. You can query that same gold table from Aurora.
+This PoC follows a sale from PostgreSQL into a daily sales report. The Aurora PostgreSQL integration with Amazon S3 Tables replicates `public.sales` into an Iceberg table. Athena runs DuckDB SQL to calculate the amount of each sale in `silver.sales` and aggregate it in `gold.daily_sales`. You can query that same gold table from Aurora.
+
+Both the Aurora integration with S3 Tables and the DuckDB engine in Athena are in preview. [AWS Service Terms](https://aws.amazon.com/service-terms/)
 
 The [Athena transformations](sql/athena) and [PostgreSQL table definitions](sql/postgres) are in `sql/`.
 
@@ -28,7 +30,7 @@ make demo
 make verify
 ```
 
-To see the result, open the RDS Query Editor, choose the demo cluster and database `shop`, and connect with the existing secret ARN from `terraform -chdir=infra output -raw db_secret_arn`.
+To see the result, open the RDS Query Editor, choose the demo cluster and database `shop`, and connect with the existing secret ARN from `terraform -chdir=infra output -raw db_secret_arn`. Avoid **Add new database credentials**. It creates a separate secret outside Terraform that remains after `make destroy`.
 
 ```sql
 SELECT sold_on, sale_count, net_amount FROM gold.daily_sales;
