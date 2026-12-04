@@ -36,11 +36,13 @@ data "aws_ec2_managed_prefix_list" "s3" {
   name = "com.amazonaws.${trimspace(file("${path.module}/region.txt"))}.s3"
 }
 resource "aws_security_group" "shop" {
-  name   = local.name
-  vpc_id = data.aws_subnet.selected[var.subnet_ids[0]].vpc_id
+  description = "Network access for the Aurora sales cluster"
+  name        = local.name
+  vpc_id      = data.aws_subnet.selected[var.subnet_ids[0]].vpc_id
   dynamic "ingress" {
     for_each = var.client_cidr[*]
     content {
+      description = "PostgreSQL from the optional private client network"
       protocol    = "tcp"
       from_port   = 5432
       to_port     = 5432
@@ -48,6 +50,7 @@ resource "aws_security_group" "shop" {
     }
   }
   egress {
+    description     = "HTTPS to the regional S3 managed prefix list"
     protocol        = "tcp"
     from_port       = 443
     to_port         = 443

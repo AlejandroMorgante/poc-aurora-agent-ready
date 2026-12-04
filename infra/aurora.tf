@@ -35,12 +35,22 @@ resource "aws_rds_cluster" "shop" {
   db_cluster_parameter_group_name = aws_rds_cluster_parameter_group.shop.name
   db_subnet_group_name            = aws_db_subnet_group.shop.name
   vpc_security_group_ids          = [aws_security_group.shop.id]
-  skip_final_snapshot             = true
-  delete_automated_backups        = true
-  storage_encrypted               = true
-  kms_key_id                      = var.existing_keys.rds
-  depends_on                      = [terraform_data.prerequisites, terraform_data.kms_prerequisites]
+
+  # One day of automated backups covers this short-lived demo.
+  #trivy:ignore:AVD-AWS-0077
+  backup_retention_period = 1
+
+  # The disposable cluster must support a single Terraform destroy.
+  #trivy:ignore:AVD-AWS-0343
+  deletion_protection      = false
+  skip_final_snapshot      = true
+  delete_automated_backups = true
+  storage_encrypted        = true
+  kms_key_id               = var.existing_keys.rds
+  depends_on               = [terraform_data.prerequisites, terraform_data.kms_prerequisites]
 }
+# The demo verifies replicated data with SQL and does not collect performance history.
+#trivy:ignore:AVD-AWS-0133
 resource "aws_rds_cluster_instance" "writer" {
   identifier          = "${local.name}-writer"
   cluster_identifier  = aws_rds_cluster.shop.id
