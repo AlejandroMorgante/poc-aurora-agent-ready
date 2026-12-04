@@ -1,0 +1,19 @@
+.terraform/
+*.tfstate*
+*.tfplan
+*.tfvars
+.env
+__pycache__/
+
+# Canal de revisión adversarial (no commitear)
+adversarial-log.md
+
+global-bundle.pem
+.ruff_cache/
+evidence/
+.venv/
+.env.*
+.aws/
+*.tfvars.json
+*.plan
+crash*.log

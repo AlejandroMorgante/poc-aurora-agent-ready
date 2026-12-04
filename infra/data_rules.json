@@ -1,0 +1,4 @@
+[
+  {"Database":"*","Schema":"*","Table":"*","Properties":{"TargetPrefix":"bronze","ExcludeColumns":["*"]}},
+  {"Database":"shop","Schema":"public","Table":"sales","Properties":{"IncludeColumns":["*"]}}
+]
